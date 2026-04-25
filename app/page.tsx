@@ -17,10 +17,10 @@ type Todo = {
 
 const STORAGE_KEY = "todo-app:todos";
 
-const priorityColors: Record<Priority, string> = {
-  high: "bg-red-100 text-red-800 border-red-300",
-  medium: "bg-yellow-100 text-yellow-800 border-yellow-300",
-  low: "bg-blue-100 text-blue-800 border-blue-300",
+const priorityStyles: Record<Priority, string> = {
+  high: "bg-rose-50 text-rose-700 border-rose-200",
+  medium: "bg-amber-50 text-amber-700 border-amber-200",
+  low: "bg-sky-50 text-sky-700 border-sky-200",
 };
 
 const priorityLabels: Record<Priority, string> = {
@@ -35,11 +35,32 @@ const categoryLabels: Record<Category, string> = {
   other: "その他",
 };
 
-const categoryColors: Record<Category, string> = {
-  work: "bg-purple-100 text-purple-800 border-purple-300",
-  personal: "bg-pink-100 text-pink-800 border-pink-300",
-  other: "bg-gray-100 text-gray-800 border-gray-300",
+const categoryStyles: Record<Category, string> = {
+  work: "bg-violet-50 text-violet-700 border-violet-200",
+  personal: "bg-pink-50 text-pink-700 border-pink-200",
+  other: "bg-slate-50 text-slate-700 border-slate-200",
 };
+
+const priorityFilterOptions: Array<{ value: Priority | "all"; label: string }> = [
+  { value: "all", label: "すべて" },
+  { value: "high", label: "高" },
+  { value: "medium", label: "中" },
+  { value: "low", label: "低" },
+];
+
+const categoryFilterOptions: Array<{ value: Category | "all"; label: string }> = [
+  { value: "all", label: "すべて" },
+  { value: "personal", label: "プライベート" },
+  { value: "work", label: "仕事" },
+  { value: "other", label: "その他" },
+];
+
+function makeId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -58,7 +79,9 @@ export default function Home() {
         const parsed = JSON.parse(raw);
         setTodos(
           parsed.map((t: any) => ({
-            ...t,
+            id: t.id ?? makeId(),
+            text: t.text ?? "",
+            done: !!t.done,
             priority: t.priority || "medium",
             dueDate: t.dueDate || null,
             category: t.category || "personal",
@@ -81,7 +104,7 @@ export default function Home() {
     if (!text) return;
     setTodos((prev) => [
       {
-        id: crypto.randomUUID(),
+        id: makeId(),
         text,
         done: false,
         priority,
@@ -93,17 +116,17 @@ export default function Home() {
     ]);
     setInput("");
     setDueDate("");
+    setPriority("medium");
+    setCategory("personal");
   };
 
-  const toggleTodo = (id: string) => {
+  const toggleTodo = (id: string) =>
     setTodos((prev) =>
       prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
     );
-  };
 
-  const removeTodo = (id: string) => {
+  const removeTodo = (id: string) =>
     setTodos((prev) => prev.filter((t) => t.id !== id));
-  };
 
   const filteredTodos = todos.filter((t) => {
     if (filterCategory !== "all" && t.category !== filterCategory) return false;
@@ -111,226 +134,274 @@ export default function Home() {
     return true;
   });
 
-  const completedCount = filteredTodos.filter((t) => t.done).length;
-  const totalCount = filteredTodos.length;
-  const completionRate =
-    totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
+  const totalAll = todos.length;
+  const doneAll = todos.filter((t) => t.done).length;
+  const remainingAll = totalAll - doneAll;
+  const progress = totalAll === 0 ? 0 : Math.round((doneAll / totalAll) * 100);
 
-  const remaining = filteredTodos.filter((t) => !t.done).length;
-
-  const priorityStats = {
-    high: todos.filter((t) => t.priority === "high" && !t.done).length,
-    medium: todos.filter((t) => t.priority === "medium" && !t.done).length,
-    low: todos.filter((t) => t.priority === "low" && !t.done).length,
+  const isOverdue = (d: string | null) => {
+    if (!d) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return new Date(d) < today;
   };
 
-  const isOverdue = (dueDate: string | null) => {
-    if (!dueDate) return false;
-    return new Date(dueDate) < new Date();
-  };
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <main className="min-h-screen flex justify-center px-4 py-16 sm:py-24">
-      <div className="w-full max-w-md">
+    <main className="min-h-screen px-4 py-10 sm:py-16">
+      <div className="mx-auto w-full max-w-xl">
         <header className="mb-8">
-          <h1 className="text-3xl font-semibold tracking-tight text-stone-900">
+          <h1 className="text-4xl font-bold tracking-tight text-stone-900">
             ToDo
           </h1>
-          <p className="mt-1 text-sm text-stone-500">
+          <p className="mt-2 text-sm text-stone-500">
             {hydrated
-              ? remaining === 0
-                ? "すべて完了しました"
-                : `残り ${remaining} 件`
-              : " "}
+              ? totalAll === 0
+                ? "新しいタスクを追加してください"
+                : remainingAll === 0
+                ? "すべて完了しました 🎉"
+                : `残り ${remainingAll} 件 / 全 ${totalAll} 件`
+              : " "}
           </p>
+          {hydrated && totalAll > 0 && (
+            <div className="mt-4">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <div className="mt-1 text-right text-xs text-stone-500">
+                {progress}%
+              </div>
+            </div>
+          )}
         </header>
 
         <form
           onSubmit={addTodo}
-          className="mb-6 space-y-3 bg-white rounded-xl border border-emerald-100 p-4 shadow-sm"
+          className="mb-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="タスクを追加..."
-            className="w-full px-4 py-2.5 rounded-lg bg-white border border-stone-200 text-stone-900 placeholder:text-stone-400 outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/5 transition"
+            placeholder="タスクを入力..."
+            className="w-full rounded-lg border border-stone-200 bg-white px-4 py-2.5 text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
           />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as Priority)}
-              className="px-3 py-2 rounded-lg bg-white border border-stone-200 text-stone-900 text-sm outline-none focus:border-stone-900"
-            >
-              <option value="high">優先度: 高</option>
-              <option value="medium">優先度: 中</option>
-              <option value="low">優先度: 低</option>
-            </select>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as Category)}
-              className="px-3 py-2 rounded-lg bg-white border border-stone-200 text-stone-900 text-sm outline-none focus:border-stone-900"
-            >
-              <option value="personal">プライベート</option>
-              <option value="work">仕事</option>
-              <option value="other">その他</option>
-            </select>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-stone-500">優先度</span>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as Priority)}
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-stone-900"
+              >
+                <option value="high">高</option>
+                <option value="medium">中</option>
+                <option value="low">低</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-stone-500">カテゴリ</span>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as Category)}
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-stone-900"
+              >
+                <option value="personal">プライベート</option>
+                <option value="work">仕事</option>
+                <option value="other">その他</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-stone-500">期限</span>
+              <input
+                type="date"
+                value={dueDate}
+                min={today}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-stone-900"
+              />
+            </label>
           </div>
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-white border border-stone-200 text-stone-900 text-sm outline-none focus:border-stone-900"
-          />
           <button
             type="submit"
-            className="w-full px-4 py-3 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium hover:from-emerald-600 hover:to-emerald-700 active:from-emerald-700 active:to-emerald-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="mt-4 w-full rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-stone-800 active:bg-black disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!input.trim()}
           >
-            タスクを追加
+            追加
           </button>
         </form>
 
-        <div className="mb-4 grid grid-cols-2 gap-2">
-          <select
+        <div className="mb-4 space-y-2">
+          <FilterRow
+            label="カテゴリ"
+            options={categoryFilterOptions}
             value={filterCategory}
-            onChange={(e) =>
-              setFilterCategory(e.target.value as Category | "all")
-            }
-            className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm outline-none focus:border-emerald-500"
-          >
-            <option value="all">すべてのカテゴリ</option>
-            <option value="personal">プライベート</option>
-            <option value="work">仕事</option>
-            <option value="other">その他</option>
-          </select>
-          <select
+            onChange={(v) => setFilterCategory(v)}
+          />
+          <FilterRow
+            label="優先度"
+            options={priorityFilterOptions}
             value={filterPriority}
-            onChange={(e) =>
-              setFilterPriority(e.target.value as Priority | "all")
-            }
-            className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm outline-none focus:border-emerald-500"
-          >
-            <option value="all">すべての優先度</option>
-            <option value="high">高</option>
-            <option value="medium">中</option>
-            <option value="low">低</option>
-          </select>
+            onChange={(v) => setFilterPriority(v)}
+          />
         </div>
 
-        <div className="space-y-2 mb-6">
+        <ul className="space-y-2">
           {filteredTodos.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-emerald-600">タスクはまだありません</p>
-            </div>
+            <li className="rounded-2xl border border-dashed border-stone-300 bg-white/60 py-12 text-center text-sm text-stone-500">
+              {totalAll === 0
+                ? "タスクはまだありません"
+                : "条件に合うタスクがありません"}
+            </li>
           ) : (
-            filteredTodos.map((todo, index) => (
-              <div
-                key={todo.id}
-                className="todo-item group bg-white rounded-xl shadow-sm border border-emerald-100 hover:border-emerald-300 hover:shadow-md p-4 transition"
-                style={{ animationDelay: `${index * 50}ms` }}
-              >
-                <div className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={todo.done}
-                    onChange={() => toggleTodo(todo.id)}
-                    className="w-5 h-5 rounded-md border-emerald-300 text-emerald-600 cursor-pointer mt-0.5 focus:ring-emerald-500 focus:ring-offset-0 accent-emerald-600"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className={`font-medium transition-all ${
-                        todo.done
-                          ? "line-through text-emerald-400"
-                          : "text-emerald-900"
-                      }`}
-                    >
-                      {todo.text}
-                    </p>
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      <span
-                        className={`text-xs font-medium px-2 py-1 rounded-full border ${priorityColors[todo.priority]}`}
+            filteredTodos.map((todo) => {
+              const overdue = !todo.done && isOverdue(todo.dueDate);
+              return (
+                <li
+                  key={todo.id}
+                  className="todo-item group rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-stone-300 hover:shadow"
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={todo.done}
+                      onChange={() => toggleTodo(todo.id)}
+                      aria-label="完了"
+                      className="mt-1 h-5 w-5 cursor-pointer rounded-md border-stone-300 accent-emerald-600 focus:ring-2 focus:ring-emerald-500/40 focus:ring-offset-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`break-words font-medium leading-snug transition ${
+                          todo.done
+                            ? "text-stone-400 line-through"
+                            : "text-stone-900"
+                        }`}
                       >
-                        {priorityLabels[todo.priority]}
-                      </span>
-                      <span
-                        className={`text-xs font-medium px-2 py-1 rounded-full border ${categoryColors[todo.category]}`}
-                      >
-                        {categoryLabels[todo.category]}
-                      </span>
-                      {todo.dueDate && (
-                        <span
-                          className={`text-xs font-medium px-2 py-1 rounded-full border ${
-                            !todo.done && isOverdue(todo.dueDate)
-                              ? "bg-red-100 text-red-800 border-red-300"
-                              : "bg-blue-100 text-blue-800 border-blue-300"
-                          }`}
-                        >
-                          {new Date(todo.dueDate).toLocaleDateString("ja-JP")}
-                        </span>
-                      )}
+                        {todo.text}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <Tag className={priorityStyles[todo.priority]}>
+                          優先度: {priorityLabels[todo.priority]}
+                        </Tag>
+                        <Tag className={categoryStyles[todo.category]}>
+                          {categoryLabels[todo.category]}
+                        </Tag>
+                        {todo.dueDate && (
+                          <Tag
+                            className={
+                              overdue
+                                ? "border-red-300 bg-red-50 text-red-700"
+                                : "border-stone-200 bg-stone-50 text-stone-700"
+                            }
+                          >
+                            {overdue ? "期限切れ・" : ""}
+                            {new Date(todo.dueDate).toLocaleDateString("ja-JP")}
+                          </Tag>
+                        )}
+                      </div>
                     </div>
+                    <button
+                      onClick={() => removeTodo(todo.id)}
+                      aria-label="削除"
+                      className="shrink-0 rounded-lg p-1.5 text-stone-300 opacity-0 transition hover:bg-red-50 hover:text-red-500 focus:opacity-100 group-hover:opacity-100"
+                    >
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                      </svg>
+                    </button>
                   </div>
-                  <button
-                    onClick={() => removeTodo(todo.id)}
-                    aria-label="削除"
-                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-emerald-400 hover:text-red-500 transition text-xl leading-none px-2 py-1 hover:bg-red-50 rounded"
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
-            ))
+                </li>
+              );
+            })
           )}
-        </div>
+        </ul>
 
-        <div className="bg-white rounded-2xl shadow-sm p-6 border border-emerald-100">
-          <h3 className="text-lg font-semibold text-emerald-900 mb-4">統計</h3>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-emerald-700">全タスク</span>
-              <span className="font-bold text-emerald-600">{todos.length}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-emerald-700">完了</span>
-              <span className="font-bold text-emerald-600">
-                {todos.filter((t) => t.done).length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-emerald-700">未完了</span>
-              <span className="font-bold text-emerald-600">
-                {todos.filter((t) => !t.done).length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-emerald-700">完了率</span>
-              <span className="font-bold text-emerald-600">
-                {completionRate}%
-              </span>
-            </div>
-          </div>
-          <div className="mt-4 pt-4 border-t border-emerald-100 space-y-2">
-            <p className="text-xs font-medium text-emerald-600 mb-2">
-              優先度別（未完了）
-            </p>
-            <div className="text-xs text-emerald-600 space-y-1">
-              <div className="flex justify-between">
-                <span>高:</span>
-                <span className="font-bold">{priorityStats.high}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>中:</span>
-                <span className="font-bold">{priorityStats.medium}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>低:</span>
-                <span className="font-bold">{priorityStats.low}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        {hydrated && totalAll > 0 && (
+          <footer className="mt-8 flex items-center justify-between text-xs text-stone-500">
+            <span>
+              完了 {doneAll} / 全 {totalAll}
+            </span>
+            {doneAll > 0 && (
+              <button
+                onClick={() => setTodos((prev) => prev.filter((t) => !t.done))}
+                className="rounded-md px-2 py-1 text-stone-500 transition hover:bg-stone-100 hover:text-stone-900"
+              >
+                完了済みをクリア
+              </button>
+            )}
+          </footer>
+        )}
       </div>
     </main>
+  );
+}
+
+function Tag({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function FilterRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Array<{ value: T; label: string }>;
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="w-16 shrink-0 text-xs font-medium text-stone-500">
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((opt) => {
+          const active = value === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onChange(opt.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                active
+                  ? "border-stone-900 bg-stone-900 text-white"
+                  : "border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
